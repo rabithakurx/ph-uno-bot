@@ -35,7 +35,7 @@ ADMIN_IDS = {8707763476}
 # Global switch for playing in Bot DM (Default: ON)
 bot_dm_enabled = True
 
-# Custom Color Sticker IDs
+# Custom Color Sticker IDs (Red, Green, Blue, Yellow)
 COLOR_STICKERS = {
     "RED": "CAACAgUAAxkBAAEJurdrJUPjDjVdUSUzQ8AGzl1_DQyi3AAChicAAjyEMVVc2N8Bx2EVZz0E",
     "GREEN": "CAACAgUAAxkBAAEJurtrJUQFvHoqavXLXsIj1PecBoLjTwACOiUAApRSKFWlJNS-IIKryj0E",
@@ -126,7 +126,7 @@ def build_turn_keyboard(game):
 async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not is_admin(user.id):
-        return  # Completely hidden from normal users
+        return
     dm_status = "ON ✅" if bot_dm_enabled else "OFF 🛑"
     await update.message.reply_text(
         f"🔐 **Admin Panel**\n"
@@ -350,7 +350,7 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
         await update.inline_query.answer(results=results, cache_time=0, is_personal=True)
         return
 
-    # Normal Turn: Draw / Pass + Playable/Disabled Cards
+    # Normal Turn: Draw / Pass + Cards
     results = []
     top_card = g["discard"][-1]
     current_color = g["current_color"]
@@ -408,7 +408,6 @@ async def chosen_inline_result_handler(update: Update, context: ContextTypes.DEF
     if cp["id"] != user.id:
         return
 
-    # Color picked from sticker
     if rid.startswith("color_") and g.get("picking_color"):
         chosen_color = rid.replace("color_", "")
         g["current_color"] = chosen_color
@@ -438,7 +437,6 @@ async def chosen_inline_result_handler(update: Update, context: ContextTypes.DEF
         await context.bot.send_message(chat_id=cid, text=msg, reply_markup=build_turn_keyboard(g))
         return
 
-    # Draw Card
     if rid == "action_draw":
         if g["has_drawn"]:
             return
@@ -457,7 +455,6 @@ async def chosen_inline_result_handler(update: Update, context: ContextTypes.DEF
         )
         return
 
-    # Pass Turn
     if rid == "action_pass":
         next_turn(g, steps=1)
         await context.bot.send_message(
@@ -467,7 +464,6 @@ async def chosen_inline_result_handler(update: Update, context: ContextTypes.DEF
         )
         return
 
-    # Play Card
     if rid.startswith("card_"):
         idx = int(rid.split("_")[1])
         hand = g["hands"][user.id]
