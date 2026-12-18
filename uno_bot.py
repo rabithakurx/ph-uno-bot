@@ -29,13 +29,13 @@ logger = logging.getLogger(__name__)
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
 PORT = int(os.environ.get("PORT", 10000))
 
-# Admin / Owner IDs (सिर्फ यही /admin और DM ON/OFF चला सकते हैं)
+# Owner / Admin IDs (only these users can access /admin and toggle DM play)
 ADMIN_IDS = {8707763476}
 
-# DM में गेम खेलने का ग्लोबल स्विच (Default: ON)
+# Global switch for playing in Bot DM (Default: ON)
 bot_dm_enabled = True
 
-# आपकी चारों कलर स्टिकर IDs
+# Custom Color Sticker IDs
 COLOR_STICKERS = {
     "RED": "CAACAgUAAxkBAAEJurdrJUPjDjVdUSUzQ8AGzl1_DQyi3AAChicAAjyEMVVc2N8Bx2EVZz0E",
     "GREEN": "CAACAgUAAxkBAAEJurtrJUQFvHoqavXLXsIj1PecBoLjTwACOiUAApRSKFWlJNS-IIKryj0E",
@@ -51,12 +51,12 @@ COLOR_EMOJIS = {
     "WILD": "🌈",
 }
 
-# Flask Keep-Alive Server (Render के लिए)
+# Flask Keep-Alive Server for Render
 app_flask = Flask(__name__)
 
 @app_flask.route("/")
 def home():
-    return "UNO Bot is running!"
+    return "Privacy Hub UNO Bot is running!"
 
 def run_flask():
     app_flask.run(host="0.0.0.0", port=PORT)
@@ -65,7 +65,7 @@ def run_flask():
 games = {}
 
 def is_private_chat(update: Update) -> bool:
-    return update.effective_chat and update.effective_chat.type == "private"
+    return bool(update.effective_chat and update.effective_chat.type == "private")
 
 def is_admin(user_id: int) -> bool:
     return user_id in ADMIN_IDS
@@ -122,17 +122,17 @@ def build_turn_keyboard(game):
         [InlineKeyboardButton("🃏 Play / Draw / Pass", switch_inline_query_current_chat="")]
     ])
 
-# ==================== ADMIN COMMANDS (HIDDEN FROM NORMAL USERS) ====================
+# ==================== ADMIN COMMANDS (HIDDEN FROM /start) ====================
 async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not is_admin(user.id):
-        return  # Normal users ko kuch nahi dikhega
+        return  # Completely hidden from normal users
     dm_status = "ON ✅" if bot_dm_enabled else "OFF 🛑"
     await update.message.reply_text(
         f"🔐 **Admin Panel**\n"
         f"Bot DM Play: **{dm_status}**\n\n"
         f"**Admin Commands:**\n"
-        f"/bot_dm_on - Allow playing in bot DM\n"
+        f"/bot_dm_on - Enable playing in bot DM\n"
         f"/bot_dm_off - Disable playing in bot DM"
     )
 
@@ -142,7 +142,7 @@ async def bot_dm_on_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(user.id):
         return
     bot_dm_enabled = True
-    await update.message.reply_text("✅ **Bot DM Play is now ON!**\nAb bot ke DM mein bhi game khela ja sakta hai.")
+    await update.message.reply_text("✅ **Bot DM Play is now ON.** Players can start and play games in bot DM.")
 
 async def bot_dm_off_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     global bot_dm_enabled
@@ -150,19 +150,19 @@ async def bot_dm_off_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(user.id):
         return
     bot_dm_enabled = False
-    await update.message.reply_text("🛑 **Bot DM Play is now OFF!**\nAb bot ke DM mein naya game nahi khela ja sakega.")
+    await update.message.reply_text("🛑 **Bot DM Play is now OFF.** New games in bot DM are disabled.")
 
 # ==================== GAME COMMANDS ====================
 async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "🃏 **Privacy Hub UNO Bot**\n\n"
         "**Game Commands:**\n"
-        "/new - Start a new lobby\n"
-        "/join - Join the game\n"
+        "/new - Create a new game lobby\n"
+        "/join - Join the current lobby\n"
         "/startgame - Start the game\n"
-        "/status - Check current turn\n"
+        "/status - Show current turn & top card\n"
         "/leave - Leave the game\n"
-        "/kill - Stop the game"
+        "/kill - Terminate the active game"
     )
 
 async def new_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -170,11 +170,11 @@ async def new_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
 
     if is_private_chat(update) and not bot_dm_enabled:
-        await update.message.reply_text("🛑 **DM Play abhi OFF hai!**")
+        await update.message.reply_text("🛑 **DM Play is currently disabled.**")
         return
 
     if cid in games:
-        await update.message.reply_text("⚠️ Is chat mein pehle se ek game chal raha hai! /join karein ya /kill.")
+        await update.message.reply_text("⚠️ A game is already active in this chat. Use /join or /kill.")
         return
 
     games[cid] = {
@@ -191,9 +191,9 @@ async def new_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     }
     await update.message.reply_text(
         f"🎮 **New UNO Game Created!**\n"
-        f"Host: {user.first_name}\n\n"
-        f"Join karne ke liye `/join` type karein.\n"
-        f"Game shuru karne ke liye `/startgame` dabayein."
+        f"Host: **{user.first_name}**\n\n"
+        f"Use /join to enter the lobby.\n"
+        f"Use /startgame when ready."
     )
 
 async def join_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -201,18 +201,18 @@ async def join_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
 
     if is_private_chat(update) and not bot_dm_enabled:
-        await update.message.reply_text("🛑 **DM Play abhi OFF hai!**")
+        await update.message.reply_text("🛑 **DM Play is currently disabled.**")
         return
 
     g = games.get(cid)
     if not g:
-        await update.message.reply_text("Koi lobby nahi hai. `/new` se naya game banayein.")
+        await update.message.reply_text("No lobby found. Use /new to create one.")
         return
     if g["started"]:
-        await update.message.reply_text("Game pehle hi start ho chuka hai!")
+        await update.message.reply_text("The game has already started.")
         return
     if any(p["id"] == user.id for p in g["players"]):
-        await update.message.reply_text("Aap pehle hi join kar chuke hain!")
+        await update.message.reply_text("You have already joined this game.")
         return
 
     g["players"].append({"id": user.id, "name": user.first_name})
@@ -222,20 +222,20 @@ async def startgame_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     cid = update.effective_chat.id
 
     if is_private_chat(update) and not bot_dm_enabled:
-        await update.message.reply_text("🛑 **DM Play abhi OFF hai!**")
+        await update.message.reply_text("🛑 **DM Play is currently disabled.**")
         return
 
     g = games.get(cid)
     if not g:
-        await update.message.reply_text("Pehle `/new` se lobby banayein.")
+        await update.message.reply_text("Create a lobby first using /new.")
         return
     if g["started"]:
-        await update.message.reply_text("Game already started!")
+        await update.message.reply_text("Game has already started.")
         return
 
     min_players = 1 if is_private_chat(update) else 2
     if len(g["players"]) < min_players:
-        await update.message.reply_text("Kam se kam 2 players chahiye!")
+        await update.message.reply_text("At least 2 players are required to start in a group.")
         return
 
     g["deck"] = create_deck()
@@ -266,7 +266,7 @@ async def status_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     cid = update.effective_chat.id
     g = games.get(cid)
     if not g or not g["started"]:
-        await update.message.reply_text("Abhi koi active game nahi hai.")
+        await update.message.reply_text("No active game in this chat.")
         return
 
     cp = get_current_player(g)
@@ -287,10 +287,10 @@ async def leave_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     g["players"] = [p for p in g["players"] if p["id"] != user.id]
     g["hands"].pop(user.id, None)
-    await update.message.reply_text(f"👋 {user.first_name} left the game.")
+    await update.message.reply_text(f"👋 **{user.first_name}** left the game.")
     if len(g["players"]) < 1 and g["started"]:
         del games[cid]
-        await update.message.reply_text("Players kam ho gaye, game band kar diya gaya.")
+        await update.message.reply_text("Not enough players remaining. Game ended.")
 
 async def kill_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     cid = update.effective_chat.id
@@ -298,7 +298,7 @@ async def kill_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         del games[cid]
         await update.message.reply_text("🛑 Game terminated.")
     else:
-        await update.message.reply_text("Koi game nahi chal raha.")
+        await update.message.reply_text("No active game to terminate.")
 
 # ==================== INLINE HANDLER ====================
 async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -311,7 +311,7 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
                 InlineQueryResultArticle(
                     id="no_game",
                     title="❌ No Active UNO Game",
-                    description="Group ya DM mein /new aur /startgame karein",
+                    description="Start a game in a group or DM using /new",
                     input_message_content=InputTextMessageContent("No active UNO game found."),
                 )
             ],
@@ -334,6 +334,7 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
         await update.inline_query.answer(results=results, cache_time=0, is_personal=True)
         return
 
+    # Color Selection via Stickers (Sticker will NOT be sent; only text content is sent)
     if g.get("picking_color"):
         results = []
         for color_name, sticker_id in COLOR_STICKERS.items():
@@ -349,6 +350,7 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
         await update.inline_query.answer(results=results, cache_time=0, is_personal=True)
         return
 
+    # Normal Turn: Draw / Pass + Playable/Disabled Cards
     results = []
     top_card = g["discard"][-1]
     current_color = g["current_color"]
@@ -360,7 +362,7 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
                 id="action_draw",
                 title="➕ Draw Card",
                 description="Draw 1 card from the deck",
-                input_message_content=InputTextMessageContent(f"🃏 {user.first_name} drew a card!"),
+                input_message_content=InputTextMessageContent(f"🃏 **{user.first_name}** drew a card!"),
             )
         )
     else:
@@ -368,8 +370,8 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
             InlineQueryResultArticle(
                 id="action_pass",
                 title="⏭ Pass Turn",
-                description="Already drew a card. Pass to next player.",
-                input_message_content=InputTextMessageContent(f"⏭ {user.first_name} passed their turn!"),
+                description="Already drew a card. Pass to the next player.",
+                input_message_content=InputTextMessageContent(f"⏭ **{user.first_name}** passed their turn!"),
             )
         )
 
@@ -378,7 +380,7 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
         title_prefix = "✨ " if playable else "🚫 "
         status_text = "Tap to play" if playable else "Cannot play this card"
         msg_text = (
-            f"🃏 {user.first_name} played **{card_to_str(card)}**!"
+            f"🃏 **{user.first_name}** played **{card_to_str(card)}**!"
             if playable
             else f"⚠️ {card_to_str(card)} cannot be played on {card_to_str(top_card)}!"
         )
@@ -406,6 +408,7 @@ async def chosen_inline_result_handler(update: Update, context: ContextTypes.DEF
     if cp["id"] != user.id:
         return
 
+    # Color picked from sticker
     if rid.startswith("color_") and g.get("picking_color"):
         chosen_color = rid.replace("color_", "")
         g["current_color"] = chosen_color
@@ -435,6 +438,7 @@ async def chosen_inline_result_handler(update: Update, context: ContextTypes.DEF
         await context.bot.send_message(chat_id=cid, text=msg, reply_markup=build_turn_keyboard(g))
         return
 
+    # Draw Card
     if rid == "action_draw":
         if g["has_drawn"]:
             return
@@ -445,23 +449,25 @@ async def chosen_inline_result_handler(update: Update, context: ContextTypes.DEF
         g["has_drawn"] = True
 
         can_play = is_playable(drawn_card, g["discard"][-1], g["current_color"])
-        note = "Ye card khel sakte hain! Dobara inline open karein." if can_play else "Playable card nahi hai, inline open karke **Pass** karein."
+        note = "You can play this card! Open inline again." if can_play else "Not playable. Open inline to **Pass Turn**."
         await context.bot.send_message(
             chat_id=cid,
-            text=f"🃏 **{user.first_name}** ne ek card draw kiya! ({note})",
+            text=f"🃏 **{user.first_name}** drew a card. ({note})",
             reply_markup=build_turn_keyboard(g),
         )
         return
 
+    # Pass Turn
     if rid == "action_pass":
         next_turn(g, steps=1)
         await context.bot.send_message(
             chat_id=cid,
-            text=f"⏭ **{user.first_name}** ne turn pass kar diya.\nNext Turn: **{get_current_player(g)['name']}**",
+            text=f"⏭ **{user.first_name}** passed their turn.\nNext Turn: **{get_current_player(g)['name']}**",
             reply_markup=build_turn_keyboard(g),
         )
         return
 
+    # Play Card
     if rid.startswith("card_"):
         idx = int(rid.split("_")[1])
         hand = g["hands"][user.id]
@@ -475,7 +481,7 @@ async def chosen_inline_result_handler(update: Update, context: ContextTypes.DEF
             del games[cid]
             await context.bot.send_message(
                 chat_id=cid,
-                text=f"🏆 **WINNER!** **{user.first_name}** ne saare cards khatam karke UNO jeet liya! 🎉",
+                text=f"🏆 **WINNER!** **{user.first_name}** played their last card and won UNO! 🎉",
             )
             return
 
@@ -484,7 +490,7 @@ async def chosen_inline_result_handler(update: Update, context: ContextTypes.DEF
             g["picking_color"] = True
             await context.bot.send_message(
                 chat_id=cid,
-                text=f"🌈 **{user.first_name}** played **{v}**!\nNiche button dabakar apna **Color** chunein:",
+                text=f"🌈 **{user.first_name}** played **{v}**!\nTap the button below to choose your **Color**:",
                 reply_markup=build_turn_keyboard(g),
             )
             return
@@ -493,11 +499,11 @@ async def chosen_inline_result_handler(update: Update, context: ContextTypes.DEF
 
         if v == "SKIP":
             next_turn(g, steps=2 if len(g["players"]) > 1 else 1)
-            extra = "⏭ Agla player skip ho gaya!"
+            extra = "⏭ Next player skipped!"
         elif v == "REVERSE":
             g["direction"] *= -1
             next_turn(g, steps=2 if len(g["players"]) == 2 else 1)
-            extra = "🔄 Direction reverse ho gaya!"
+            extra = "🔄 Direction reversed!"
         elif v == "+2" and len(g["players"]) > 1:
             next_idx = (g["turn_idx"] + g["direction"]) % len(g["players"])
             next_p = g["players"][next_idx]
@@ -526,12 +532,12 @@ def main():
     threading.Thread(target=run_flask, daemon=True).start()
     application = Application.builder().token(BOT_TOKEN).build()
 
-    # Admin commands (hidden from /start)
+    # Hidden Admin Commands
     application.add_handler(CommandHandler("admin", admin_cmd))
     application.add_handler(CommandHandler("bot_dm_on", bot_dm_on_cmd))
     application.add_handler(CommandHandler("bot_dm_off", bot_dm_off_cmd))
 
-    # Game commands
+    # Game Commands
     application.add_handler(CommandHandler("start", start_cmd))
     application.add_handler(CommandHandler("new", new_cmd))
     application.add_handler(CommandHandler("join", join_cmd))
